@@ -47,7 +47,6 @@ def _synthesis_step(args, phase, start_batch=0):
         past_batches=args.past_batches,
         refine_per_batch=args.refine_per_batch,
         refine_every=args.refine_every,
-        audit_interval=args.audit_interval,
         start_batch=start_batch,
         phase=phase,
         synthesis_strategy=args.synthesis_strategy,
@@ -527,6 +526,15 @@ def main():
     if config_path:
         with open(config_path) as f:
             config_args = yaml.safe_load(f)
+        known = {a.dest for a in parser._actions}
+        unknown = sorted(k for k in config_args if k.replace("-", "_") not in known)
+        if unknown:
+            print(
+                f"⚠ Ignoring unknown config keys in {config_path}: {', '.join(unknown)}"
+            )
+        config_args = {
+            k: v for k, v in config_args.items() if k.replace("-", "_") in known
+        }
         parser.set_defaults(**{k.replace("-", "_"): v for k, v in config_args.items()})
 
     args = parser.parse_args()

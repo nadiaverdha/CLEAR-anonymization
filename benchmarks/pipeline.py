@@ -65,6 +65,12 @@ class LearningPipeline:
 
 
 class SynthesisStep(Step):
+    """Learn rules batch by batch (NERLearner.fit_batched).
+
+    After every batch the rules are evaluated on dev and test; the rules of
+    the batch with the best dev F1 are kept as the step's result.
+    """
+
     def __init__(
         self,
         *,
@@ -72,7 +78,6 @@ class SynthesisStep(Step):
         past_batches,
         refine_per_batch,
         refine_every,
-        audit_interval,
         start_batch,
         phase,
         synthesis_strategy,
@@ -85,7 +90,6 @@ class SynthesisStep(Step):
         self.past_batches = past_batches
         self.refine_per_batch = refine_per_batch
         self.refine_every = refine_every
-        self.audit_interval = audit_interval
         self.start_batch = start_batch
         self.phase = phase
         self.seed = seed
@@ -226,6 +230,12 @@ class SynthesisStep(Step):
 
 
 class RefinementStep(Step):
+    """Final refinement of the best rules.
+
+    Refines on the eval set (on dev when use_feedback). Keep the refined rules
+    only if dev F1 does not drop; otherwise keep the pre-refine rules.
+    """
+
     def __init__(self, *, max_iterations, use_feedback=False):
         self.max_iterations = max_iterations
         self.use_feedback = use_feedback
