@@ -1,7 +1,7 @@
 import copy
 import json
-import time
 import random
+import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -172,7 +172,6 @@ class SynthesisStep(Step):
             refine_every=self.refine_every,
             iteration_callback=on_iteration,
             batch_callback=on_batch,
-            audit_interval=self.audit_interval,
             seed_rules=ctx.rules or None,
             start_batch=self.start_batch,
             holdout_fraction=self.holdout_fraction,

@@ -6,6 +6,13 @@ from rulechef.evaluation import evaluate_dataset
 def evaluate_test(
     test_dataset, rules, chef, target_labels, mode="exact", iou_threshold=1
 ):
+    """Evaluate `rules` on a dataset with rulechef's evaluate_dataset.
+
+    Only gold entities of `target_labels` are counted. Used for dev and test.
+
+    Returns:
+        (eval_result, seconds)
+    """
     t0 = time.time()
     eval_results = evaluate_dataset(
         rules,
@@ -20,6 +27,11 @@ def evaluate_test(
 
 
 def check_overlap(pred, gold, threshold=1):
+    """Return True if a predicted span matches a gold span.
+
+    threshold == 1: match by text only (positions are ignored).
+    threshold < 1: match if the character IoU of the spans >= threshold.
+    """
     pred_start, pred_end = pred["start"], pred["end"]
     gold_start, gold_end = gold["start"], gold["end"]
 
@@ -44,6 +56,12 @@ def check_overlap(pred, gold, threshold=1):
 
 
 def classify_fp(pred: dict, gold_entities: list[dict]) -> str:
+    """Explain a false positive by comparing it to the gold entities.
+
+    Returns a short label for the md report: type mismatch, partial match,
+    positional overlap, similar text elsewhere, or no gold match
+    (likely a missing annotation).
+    """
     pt = pred["text"].lower()
     ps, pe = pred.get("start"), pred.get("end")
     ps = int(ps) if ps not in (None, "") else None

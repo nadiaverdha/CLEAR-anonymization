@@ -16,6 +16,7 @@ from benchmarks.data import BenchmarkRun
 
 
 def collect_false_negatives(test_eval, task_type, targets):
+    """List every missed gold entity (exact match) of `targets` with its sentence."""
     records = []
     for item in test_eval.failures:
         pred = _get_entities(item["got"], task_type)
@@ -110,6 +111,7 @@ def load_rules_from_json(path: str | Path) -> list:
 
 # ── Save results ─────────────────────────────────────────
 def save_results(output_path: Path, run: BenchmarkRun, learner):
+    """Write config, dev/test metrics, per-class scores and rules of a run to JSON."""
     args = run.args
     results = {
         "config": {

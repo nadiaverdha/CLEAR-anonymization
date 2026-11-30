@@ -52,7 +52,12 @@ class NERLearner(RuleChef):
         context_window: int | None = 64000,
         frequency_penalty: float | None = None,
     ):
-
+        """
+        RuleChef learner for German legal NER.
+        Builds the NER task, the OpenAI-compatible client (vLLM) and, if
+        `agentic=True`, an AgenticCoordinator. critic/prune/audit options
+        have no effect without `agentic`.
+        """
         task = Task(
             name="German Legal Named Entity Recognition",
             description=f"Recognize named entities in German legal text. Entities to look for: {', '.join(sorted(selected_classes))}. German capitalizes all nouns, so rules must use strong context anchors ",
@@ -158,13 +163,40 @@ class NERLearner(RuleChef):
         refine_every=1,
         iteration_callback=None,
         batch_callback=None,
-        audit_interval=0,
         seed_rules=None,
         start_batch=0,
         holdout_fraction=0.0,
         split_seed=42,
         max_patch_f1_drop=None,
     ):
+        """Learn rules incrementally, one batch of training examples at a time.
+
+        Batch 0 synthesizes rules from scratch (unless seed_rules are given);
+        every later batch patches the current rules with the failures on the
+        current window (this batch + the last `past_batches` batches).
+        Batch patches have no acceptance check unless max_patch_f1_drop is set.
+
+        Args:
+            train_data: list of {"text", "entities"} examples.
+            eval_dataset: eval set (part of train) used for refinement and
+                the optional patch guard. Not the dev set.
+            batch_size: examples per batch.
+            past_batches: earlier batches kept in the window (<0: all, 0: none).
+            refine_per_batch: refinement iterations after a batch (0: off).
+            refine_every: refine only when batch_idx % refine_every == 0.
+            iteration_callback: called after every refinement iteration.
+            batch_callback: called as (batch_idx, rules) after every batch;
+                the pipeline uses it for dev/test eval and best-batch selection.
+            seed_rules: start from these rules instead of synthesizing batch 0.
+            start_batch: resume from this batch index.
+            holdout_fraction, split_seed: passed to refine.
+            max_patch_f1_drop: reject a batch patch if eval F1 drops more
+                than this (None: no guard).
+
+        Returns:
+            (rules, t_learn): final rules and learning time in seconds,
+            or None if no rules were learned.
+        """
         if batch_size <= 0:
             raise ValueError(f"batch_size must be > 0, got {batch_size}")
         if refine_every <= 0:
@@ -223,7 +255,6 @@ class NERLearner(RuleChef):
                     eval_dataset,
                     max_iterations=refine_per_batch,
                     iteration_callback=iteration_callback,
-                    audit_interval=audit_interval,
                     holdout_fraction=holdout_fraction,
                     split_seed=split_seed,
                 )
@@ -293,17 +324,25 @@ class NERLearner(RuleChef):
         eval_dataset,
         max_iterations=3,
         iteration_callback=None,
-        audit_interval=0,
         holdout_fraction=0.0,
         split_seed=42,
     ):
+        """
+        Refine `rules` on `eval_dataset` with rulechef's evaluate_and_refine.
+
+        Each iteration evaluates, samples failures, asks the LLM for a patch
+        and keeps it if F1 drops at most 0.5 pt or precision rises. Returns
+        the best rules seen, not the last ones.
+
+        Returns:
+            (rules, eval_result) of the best iteration.
+        """
         return self.learner.evaluate_and_refine(
             rules,
             eval_dataset,
             max_iterations=max_iterations,
             coordinator=self.coordinator,
             iteration_callback=iteration_callback,
-            audit_interval=audit_interval,
             holdout_fraction=holdout_fraction,
             split_seed=split_seed,
         )

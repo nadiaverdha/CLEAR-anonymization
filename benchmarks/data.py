@@ -19,6 +19,7 @@ from clear_anonymization.preprocess.sampling import (
 
 
 def make_dataset(dataset_name, data, task):
+    """Wrap NER sentences ({"text", "entities", ...}) in a rulechef Dataset."""
     dataset = Dataset(name=dataset_name, task=task)
     for ex in data:
         dataset.examples.append(
@@ -38,6 +39,7 @@ def make_dataset(dataset_name, data, task):
 
 
 def make_relation_dataset(dataset_name, examples, task):
+    """Wrap relation examples (marked text + label) in a rulechef Dataset."""
     dataset = Dataset(name=dataset_name, task=task)
     for ex in examples:
         dataset.examples.append(
@@ -58,10 +60,12 @@ def make_relation_dataset(dataset_name, examples, task):
 
 
 def _n_annotations(examples):
+    """Count annotations: entities for NER examples, 1 per relation example."""
     return sum(len(s["entities"]) if "entities" in s else 1 for s in examples)
 
 
 def conll_to_sentences(dataset) -> list[dict]:
+    """Flatten a CoNLL dataset into one dict per sentence (doc_id, sent_id, text, entities)."""
     return [
         {
             "doc_id": s.doc_id,
@@ -93,6 +97,8 @@ class DataSplit:
 
 @dataclass
 class BenchmarkRun:
+    """Everything needed to save and report one finished benchmark run."""
+
     args: Any
     train_data: list
     eval_data: list
@@ -127,7 +133,12 @@ def prepare_split(
     fallback_dev: list | None = None,
     fallback_test: list | None = None,
 ) -> DataSplit:
-    """Load and sample one dataset into a DataSplit ready for training."""
+    """Load one dataset and sample it into a DataSplit.
+
+    train/eval are sampled from train_dir (pool_size, train_ratio, neg ratios);
+    eval is a part of the training docs used for refinement.
+    dev and test come from their own folders (or the fallbacks from phase 1).
+    """
     print(f"\nLoading {name} dataset...")
 
     train_all = load_ner_dataset_from_conll(train_dir)
@@ -228,6 +239,11 @@ def prepare_relation_split(
     fallback_dev: list | None = None,
     fallback_test: list | None = None,
 ) -> DataSplit:
+    """Relation version of prepare_split.
+
+    train/eval are sampled per relation label (shots_per_class); dev/test
+    contain all relation examples with these labels from dev_dir/test_dir.
+    """
 
     print(f"\nLoading {name} relation dataset...")
     print(f"\nLoading {name} dataset...")
@@ -280,6 +296,13 @@ def prepare_relation_split(
 
 
 def load_human_feedback(feedback_path, eval_dataset, learner, rules=None):
+    """Load human feedback items from a JSON file into the learner.
+
+    level "correction": added to learner.dataset.corrections.
+    level "task"/"rule": added as feedback; rule-level items whose rule_id is
+    not in `rules` fall back to task-level.
+    Also copied to eval_dataset.structured_feedback (if given), so refinement sees it.
+    """
     feedback_items = json.loads(Path(feedback_path).read_text())
     print(f"  Loading {len(feedback_items)} human feedback items")
 
