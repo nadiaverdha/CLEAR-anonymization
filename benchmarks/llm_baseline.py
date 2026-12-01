@@ -70,20 +70,25 @@ def main(args):
         text_field="text",
     )
     prompts_dir = Path(__file__).parent.parent / "clear_anonymization" / "prompts"
-    cache_file = args.cache_file or (
+    exp_dir = (
         Path("reports")
         / "llm_baseline"
         / cfg.train_name
         / model.replace("/", "_")
         / "_".join(sorted(classes))
-        / "cache.jsonl"
     )
+    cache_file = args.cache_file or exp_dir / "cache.jsonl"
+
+    fewshot_path = Path(args.fewshot_path) if args.fewshot_path else None
+    if fewshot_path is not None and not fewshot_path.exists():
+        raise FileNotFoundError(f"few-shot file not found: {fewshot_path}")
+
     extractor = LLMExtractor(
         model=model,
         dataset=cfg.train_name,
-        zero_shot=args.fewshot_path is None,
+        zero_shot=fewshot_path is None,
         mode=NERMode(args.mode),
-        fewshot_path=args.fewshot_path,
+        fewshot_path=fewshot_path,
         prompts=PromptConfig(
             one_step=prompts_dir / "ner_task.txt",
             span=prompts_dir / "ner_extract_spans.txt",
@@ -145,8 +150,12 @@ def main(args):
             "rule_config": str(args.config),
             "model": model,
             "mode": args.mode,
-            "zero_shot": args.fewshot_path is None,
+            "zero_shot": fewshot_path is None,
             "fewshot_path": args.fewshot_path,
+            "fewshot_file": str(fewshot_path) if fewshot_path else None,
+            "fewshot_sha256": hashlib.sha256(fewshot_path.read_bytes()).hexdigest()[:16]
+            if fewshot_path
+            else None,
             "eval_mode": args.eval_mode,
             "classes": sorted(classes),
             "limit": args.limit,
@@ -194,8 +203,8 @@ def main(args):
             {
                 "model": model,
                 "mode": args.mode,
-                "zero_shot": args.fewshot_path is None,
-                "fewshot_path": args.fewshot_path,
+                "zero_shot": fewshot_path is None,
+                "fewshot_file": str(fewshot_path) if fewshot_path else None,
                 "eval_mode": args.eval_mode,
                 "classes": sorted(classes),
                 "limit": args.limit,
