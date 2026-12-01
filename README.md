@@ -15,57 +15,47 @@ CLEAR learns interpretable regex-based extraction rules for Named Entity Recogni
 pip install -e .
 ```
 
-
-Requires Python ≥ 3.8. Key dependencies: `rulechef`, `openai`, `pydantic`, `stanza`, `spacy`.
+Requires Python ≥ 3.10. Key dependencies: `rulechef`, `openai`, `pydantic`, `stanza`, `spacy`.
 
 ---
-## Data preparation
+## Data
 
 ### LER Dataset
 
 To download the LER dataset from HuggingFace in a json format inside the `data` folder:
 ```bash
 python clear_anonymization/preprocess/preprocess_ler.py \
- --repository_id elenanereiss/german-ler \ 
- --output_dir data/ler/ler_data.json \
+ --repository_id elenanereiss/german-ler \
+ --output_dir data/ler/ler_data.json
 ```
 
 ### Other Datasets (Musterfall, FinDok)
+
+| Split | File | Use |
+|---|---|---|
+| train | `{dataset}_train.conllu` | rule learning |
+| dev | `{dataset}_val.conllu` | tuning, best batch selection, human feedback |
+| test | `{dataset}_test.conllu` | final reporting only, never tuned on |
 
 To store the dataset in a ConLL format inside the `data` folder. 
 
 ```bash
 python clear_anonymization/preprocess/preprocess_data.py \
---input_dir {datasetname}_TRAIN.zip \
---output_dir data/{datasetname}/{datasetname}_train.conllu \
---split train \
---verbose \
-
+  --input_dir {datasetname}_TRAIN.zip \
+  --output_dir data/{datasetname}/{datasetname}_train.conllu \
+  --split train \
+  --verbose
 ```
-/
 
+**or** the parallel version:
 ```bash
 python clear_anonymization/preprocess/preprocess_with_workers.py \
---input-path {datasetname}_TRAIN.zip \
---output-path data/{datasetname}/{datasetname}_train.conllu \
---split val \
---num-workers 2 \
---verbose
-
+  --input-path {datasetname}_TRAIN.zip \
+  --output-path data/{datasetname}/{datasetname}_train.conllu \
+  --split val \
+  --num-workers 2 \
+  --verbose
 ```
-
-The train dataset is further split into a train and test set which will be used in our testing. The existing validation set is kept held-out for final evaluation. 
-
-```bash
- python clear_anonymization/preprocess/create_train_dev_split.py \
---train-file data/{datasetname}/{datasetname}_train.conllu \
---output-dir  /share/nverdha/data/{dataset_name}/ \
---dev-ratio 0.2 \
---seed 42  \
---stratified
-```
----
-
 
 ### Relations
 To attach relation annotations onto an existing CoNLL-U file as as `Rel=` MISC entries.
@@ -92,53 +82,79 @@ vllm serve Qwen/Qwen3.5-35B-A3B \
   --default-chat-template-kwargs '{"enable_thinking": false}'
 ```
 
-Then run:
+Then run with a config file (recommended; CLI flags override config values):
 ```bash
-python benchmarks/benchmark.py \
-  --train-dir data/findok/data/{dataset_name}/{dataset_name}_train.conllu \
-  --dev-dir data/findok//{dataset_name}/{dataset_name}_dev.conllu \
-  --test-dir data/findok//{dataset_name}/{dataset_name}_val.conllu \
+python benchmarks/benchmark.py --config reports/config.yaml
+```
+
+or with flags:
+
+```bash
+python -m benchmarks.benchmark \
+  --train-dir data/{datasetname}/{datasetname}_train.conllu \
+  --dev-dir data/{datasetname}/{datasetname}_val.conllu \
+  --test-dir data/{datasetname}/{datasetname}_test.conllu \
   --dataset-name findok \
   --classes organisation \
   --model Qwen/Qwen3.5-35B-A3B \
   --base-url http://localhost:8000/v1 \
-  --max-rules 30 \
-  --batch-size 30 \
-  --max-iterations 1 \
+  --frequency-penalty 0.1 \
   --output results_findok.json
-```
-
-Or use a config file (CLI flags override config values):
-```bash
-python benchmarks/benchmark.py --config benchmarks/config.yaml
 ```
 
 ### Key arguments
 
+
 | Argument | Default | Description |
 |---|---|---|
 | `--train-dir` | — | CoNLL-U training data |
-| `--dev-dir` | — | CoNLL-U dev data: used for best batch selection and human feedback |
-| `--test-dir` | — | CoNLL-U test data |
-| `--transfer-train-dir:` | — | CoNLL-U transfer train data  |
-| `--transfer-dev-dir:` | — | CoNLL-U transfer dev data, falls back to phase 1 dev set  |
-| `--transfer-test-dir:` | — | CoNLL-U transfer test data, falls back to phase 1 test set  |
-| `--dataset-name` | `findok` | Dataset name; defaults to train name|
+| `--dev-dir` | — | CoNLL-U dev data: best batch selection and human feedback |
+| `--test-dir` | — | CoNLL-U test data: reporting only |
+| `--transfer-train-dir` | — | CoNLL-U transfer train data |
+| `--transfer-dev-dir` | — | CoNLL-U transfer dev data, falls back to phase 1 dev set |
+| `--transfer-test-dir` | — | CoNLL-U transfer test data, falls back to phase 1 test set |
+| `--dataset-name` | `findok` | Dataset name; defaults to train name |
 | `--classes` | all | Comma-separated entity classes to learn |
 | `--model` | `Qwen/Qwen3.5-35B-A3B` | vLLM model name |
 | `--base-url` | `http://localhost:8000/v1` | OpenAI-compatible endpoint |
-| `--max-rules` | 10 | Maximum number of rules to generate per LLM call |
+| `--max-rules` | 10 | Maximum number of rules per LLM call |
 | `--batch-size` | 20 | Training sentences per batch |
 | `--max-iterations` | 3 | Refinement iterations after synthesis |
+| `--refine-every` | 5 | Run refinement every N batches |
+| `--pool-size` | — | Number of training documents to sample from |
 | `--sampling-strategy` | `balanced` | How to sample training examples |
-| `--seed` | 42 | Random seed for reproducibility |
-| `--rules-json` | — | Seed training with existing rules; outputs get a _refined suffix |
+| `--neg-ratio` | — | Share of negative (entity-free) sentences in training |
+| `--eval-neg-ratio` | — | Share of negative sentences in the eval set |
+| `--frequency-penalty` | — | LLM frequency penalty; 0.1 avoids repetition loops |
+| `--seed` | 42 | Random seed |
+| `--rules-json` | — | Seed training with existing rules; outputs get a `_refined` suffix |
 | `--skip-synthesis` | false | Skip synthesis, only run refinement |
 | `--agentic` | false | Enable agentic LLM feedback loop |
 | `--enable-critic` | false | Enable LLM-based rule critique |
-| `--feedback` | - | Human feedback JSON; requires `--rules-json` & `--skip-synthesis` |
+| `--feedback` | — | Human feedback JSON; requires `--rules-json` and `--skip-synthesis` |
 | `--holdout-fraction` | 0.0 | Fraction of validation data held out during refinement |
 | `--no-mdreport` | false | Skip generating the Markdown report |
+| `--config` | — | YAML config file; CLI flags override its values |
+| `--output` | `results_findok.json` | Name of the results file inside the run folder |
+| `--task` | `ner` | `ner` or `relation` |
+| `--train-name` | `findok` | Name of the training dataset |
+| `--num-classes` | — | Learn the N most frequent classes (alternative to `--classes`) |
+| `--train-ratio` | 0.8 | Share of training documents used for training; the rest becomes the eval set for refinement |
+| `--format` | `regex` | Rule format: `regex`, `code` or `spacy` |
+| `--context-window` | 64000 | LLM context size (vLLM `--max-model-len`); rulechef shrinks prompts to fit |
+| `--concise-reasoning` | true | Ask the LLM for a short 1–2 sentence analysis; `--no-concise-reasoning` turns it off |
+| `--resume-from` | — | Run folder to resume from its checkpoint (see below) |
+| `--max-samples` | 50 | Max. failures sampled per refinement step |
+| `--max-rules-per-class` | 5 | Max. rules per class |
+| `--max-counter-examples` | 10 | Max. negative examples shown during synthesis |
+| `--past-batches` | 2 | Number of past batches considered for patch refinement |
+| `--synthesis-strategy` | `bulk` | How rules are synthesized |
+| `--no-grex` | false | Disable grex-based regex generation |
+| `--enable-prune` | false | Let the agentic coordinator prune rules (needs `--agentic`) |
+| `--critic-interval` | 0 | Critic frequency (needs `--agentic` and `--enable-critic`) |
+| `--audit-interval` | 0 | Rule audit frequency (needs `--agentic`) |
+| `--max-patch-f1-drop` | — | Reject batch patches that drop F1 by more than this (not used in the main experiments) |
+
 
 ### Resuming after a crash
 
@@ -174,41 +190,37 @@ python  benchmarks/benchmark.py \
 
 ## Outputs
 
-Results are written to `reports/{dataset}/{model}/{classes}/{date}/`:
+Results are written to `reports/{dataset}/{model}/{classes}/{date}[_vN]/`:
 
 | File | Contents |
 |---|---|
 | `results_findok.json` | Metrics, per-class breakdown, learned rules |
-| `results_findok.rules_report_dev.md` | Rule evaluation report on the dev set|
-| `results_findok.rules_report_test.md` | Rule evaluation report on the test set|
+| `results_findok.rules_report_dev.md` | Rule evaluation report on the dev set |
+| `results_findok.rules_report_test.md` | Rule evaluation report on the test set |
 | `results_findok.training.jsonl` | Per-iteration training log |
 | `phase1_findok.png` | Metrics per batch (dev, test) and per refinement iteration |
-| `phase1_findok_sentences.png` | Metrics per batch (dev, test) and per refinement iteration - per sentences seen  |
+| `phase1_findok_sentences.png` | Same, per sentences seen |
 | `config.yaml` | Exact config used for this run |
 | `session_summary.json` | Full training history across all phases |
 
-
 ---
 
+## LLM baseline
+Runs an LLM directly as a NER baseline, evaluated exactly like the rule benchmark
+(same data loading, rulechef `evaluate_dataset`, exact mode).
 
-## LLM Extractor
-
-First, serve a model locally using [vLLM](https://docs.vllm.ai/):
 ```bash
-python -m vllm.entrypoints.openai.api_server   --model  Qwen/Qwen3.5-35B-A3B  --host 0.0.0.0   --port 8000
+python -m benchmarks.llm_baseline --config <config.yaml>
 ```
+- `--split dev|test`: evaluates on `dev-dir` or `test-dir` from the config (only that key is needed)
+- `--fewshot_path`: few-shot examples; without it the run is zero-shot
+- `--limit N`: first N sentences only (smoke test)
 
-Then run extraction:
+Results: `reports/llm_baseline/{dataset}/{model}/{classes}/{date}[_vN]/`
+(`results_llm_{split}.json`, Markdown report, `config.yaml`, copy of the given config).
 
-```python
-
-from clear_anonymization.extractors import factory
-
-LLMExtractor = factory.make_extractor("llm", model="google/gemma-3-27b-it", prompt_path=clear_anonymization/prompts/ner_task_2.txt)
-LLMExtractor.predict("Frau Müller arbeitet beim Bundesgericht.")
-
-[{'start': 0, 'end': 11, 'text': 'Frau Müller', 'entity': 'PERS'}, {'start': 26, 'end': 39, 'text': 'Bundesgericht', 'entity': 'ORG'}]
-```
+LLM answers are cached in `reports/llm_baseline/{dataset}/{model}/{classes}/cache.jsonl`;
+reruns with the same prompt reuse them. Rerun until `n_failures` is 0 before reporting.
 
 ---
 
