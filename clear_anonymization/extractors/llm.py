@@ -1,25 +1,21 @@
-import argparse
 import json
 import logging
 import os
 import re
-from concurrent.futures import ThreadPoolExecutor, as_completed
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import datetime
 from enum import Enum
 from pathlib import Path
 from string import Template
 
 from openai import OpenAI
 
-from clear_anonymization.extractors import factory
 from clear_anonymization.extractors.base import BaseExtractor
 from clear_anonymization.extractors.cache import CacheManager
 from clear_anonymization.ner_datasets import get_dataset_class_definitions
-from clear_anonymization.ner_datasets.ner_dataset import NERData, NERSample
 
 __all__ = ["LLMExtractor"]
-
 
 NER_SCHEMA = {
     "type": "json_schema",
@@ -30,12 +26,12 @@ NER_SCHEMA = {
             "properties": {
                 "labels": {"type": "object", "additionalProperties": {"type": "string"}}
             },
+            "required": ["labels"],
             "additionalProperties": False,
         },
         "strict": True,
     },
 }
-
 
 SPAN_SCHEMA = {
     "type": "json_schema",
@@ -105,6 +101,7 @@ class LLMExtractor(BaseExtractor):
         cache_file: str | None = None,
         cache_spans: str | None = None,
         allowed_classes: str | None = None,
+        base_url: str | None = None,
     ):
         """Initialize the LLMExtractor.
 
@@ -122,9 +119,14 @@ class LLMExtractor(BaseExtractor):
         self.zero_shot = zero_shot
         self.dataset = dataset
         self.mode = mode
+        self.base_url = (
+            base_url or os.getenv("OPENAI_BASE_URL") or "http://localhost:8000/v1"
+        )
+        self.client = OpenAI(
+            api_key=os.getenv("OPENAI_API_KEY") or "EMPTY", base_url=self.base_url
+        )
 
         # Load few-shot examples
-
         if not self.zero_shot:
             if fewshot_path is None:
                 fewshot_path = (
@@ -135,10 +137,8 @@ class LLMExtractor(BaseExtractor):
             path = Path(fewshot_path)
 
             if not path.exists():
-                print(f"Warning: Few-shot examples file not found at {path}")
-            self.fewshot = (
-                json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
-            )
+                raise FileNotFoundError(f"Few-shot examples file not found: {path}")
+            self.fewshot = json.loads(path.read_text(encoding="utf-8"))
 
         self._fewshot_block_str = self._fewshot_block()
 
@@ -152,13 +152,14 @@ class LLMExtractor(BaseExtractor):
         # Allowed classes
         class_definitions = get_dataset_class_definitions(self.dataset)
         all_classes = list(class_definitions.keys())
+        self.class_list = set(all_classes)
         self.allowed_classes = ""
         if allowed_classes:
             allowed_classes_list = [c.strip() for c in allowed_classes.split(",")]
             unknown_class = set(allowed_classes_list) - set(all_classes)
             if unknown_class:
                 raise ValueError(
-                    f"Unknown entity classes for dataset '{dataset}': {unknown}"
+                    f"Unknown entity classes for dataset '{dataset}': {unknown_class}"
                 )
 
             self.allowed_classes = ", ".join(
@@ -173,48 +174,36 @@ class LLMExtractor(BaseExtractor):
             )
 
             classes_str = "all_classes"
-        print(self.allowed_classes)
         if cache_file:
             cache_file = Path(cache_file)
-            print(cache_file)
+            cache_folder = cache_file.parent
         else:
             model_name = model.replace("/", "_")
-            date_str = datetime.now().strftime("%Y-%m-%d")
-            cache_folder = (
-                Path(__file__).parent.parent / "cache" / model_name / date_str
-            )
+            cache_folder = Path(__file__).parent.parent / "cache" / model_name
             cache_folder.mkdir(parents=True, exist_ok=True)
             cache_file = (
                 cache_folder
-                / f"{dataset}_{mode.value}_{classes_str}_cache{'_fewshots' if not zero_shot else ''}.json"
+                / f"{dataset}_{mode.value}_{classes_str}_cache{'_fewshots' if not zero_shot else ''}.jsonl"
             )
 
         if self.mode == NERMode.TWO_STEP:
             if not cache_spans:
                 cache_spans = (
                     cache_folder
-                    / f"{dataset}_{mode.value}_{classes_str}_cache_spans{'_fewshots' if not zero_shot else ''}.json"
+                    / f"{dataset}_{mode.value}_{classes_str}_cache_spans{'_fewshots' if not zero_shot else ''}.jsonl"
                 )
             self.cache_spans = CacheManager(cache_spans)
 
         print(f"Using cache file: {cache_file}")
+        # track failed LLM calls
         self.cache = CacheManager(cache_file)
+        self.failures: list[tuple[str, str]] = []
+        self._fail_lock = threading.Lock()
 
-    def _get_openai_client(self) -> OpenAI:
-        """Get OpenAI client configured from environment variables.
-
-        :return: Configured OpenAI client
-        :raises ValueError: If API key is not set
-        """
-        api_key = os.getenv("OPENAI_API_KEY") or "EMPTY"
-        base_url = (
-            os.getenv("OPENAI_BASE_URL") or "http://localhost:8000/v1"
-        )  # "https://api.openai.com/v1"
-
-        return OpenAI(
-            api_key=api_key,
-            base_url=base_url,
-        )
+    def _record_failure(self, reason: str, text: str) -> None:
+        with self._fail_lock:
+            self.failures.append((reason, text[:200]))
+        logger.warning(f"⏭️  {reason} (len={len(text)})")
 
     def _fewshot_block(self) -> str:
         if self.zero_shot or not self.fewshot:
@@ -265,13 +254,13 @@ class LLMExtractor(BaseExtractor):
         llm_prompt: str,
         schema: dict,
     ):
-        cache_key = cache._hash(llm_prompt, self.model, str(self.temperature))
+        cache_key = cache._hash(
+            content, llm_prompt, self.model, str(self.temperature), json.dumps(schema)
+        )
         cached = cache.get(cache_key)
-        print(cached)
         if cached is None:
-            print("cache is none")
             try:
-                resp = self._get_openai_client().chat.completions.create(
+                resp = self.client.chat.completions.create(
                     model=self.model,
                     messages=[
                         {
@@ -285,10 +274,11 @@ class LLMExtractor(BaseExtractor):
                     timeout=60,
                 )
                 cached = resp.choices[0].message.content
+                json.loads(cached)
                 cache.set(cache_key, cached)
 
-            except Exception as e:
-                logger.warning(f"⏭️ Skipping sample (len={len(text)}): {e}")
+            except Exception as e:  # noqa: BLE001
+                self._record_failure(f"api_error: {e}", text)
                 return []
 
         try:
@@ -300,9 +290,8 @@ class LLMExtractor(BaseExtractor):
                 # print(self._to_labels(payload["labels"], text))
                 return self._to_labels(payload["labels"], text)
 
-        except (json.JSONDecodeError, KeyError) as e:
-            print(f"Error parsing LLM response: {e}")
-            print(f"Raw response: {cached}")
+        except (json.JSONDecodeError, KeyError, TypeError) as e:
+            self._record_failure(f"parse_error: {e} | raw={str(cached)[:200]}", text)
             return []
 
     def _predict_spans(self, text: str, *args) -> list[str]:
@@ -355,8 +344,7 @@ class LLMExtractor(BaseExtractor):
         for sub, label in substrs.items():
             if not sub:
                 continue
-            match = re.search(re.escape(sub), sentence)
-            if match:
+            for match in re.finditer(r"(?<!\w)" + re.escape(sub) + r"(?!\w)", sentence):
                 labels.append(
                     {
                         "start": match.start(),
@@ -376,124 +364,15 @@ class LLMExtractor(BaseExtractor):
 
         return self._predict(text)
 
-    def predict_batch(self, samples: list[NERSample]) -> list:
+    def predict_batch(self, texts: list[str]) -> list:
         def safe_predict(text):
             try:
                 return self._predict(text)
-            except Exception as e:
-                logger.warning(f"⏭️ Skipping sample (len={len(text)}): {e}")
+            except Exception as e:  # noqa: BLE001
+                self._record_failure(f"predict_error: {e}", text)
                 return []
 
-        futs = []
-        results = []
         with ThreadPoolExecutor(max_workers=30) as pool:
-            futs = [pool.submit(safe_predict, s.text) for s in samples]
-
-            for fut in as_completed(futs):
-                results.append(fut.result())
+            results = list(pool.map(safe_predict, texts))
 
         return results
-
-
-def main(
-    input_dir: str,
-    model: str,
-    mode: str,
-    prompt_one_step: str,
-    prompt_span: str,
-    prompt_label: str,
-    cache_file: str,
-    dataset: str = "ler",
-    fewshot_path=None,
-    allowed_classes: str | None = None,
-    zero_shot: bool = False,
-):
-    input_dir = Path(input_dir)
-    data = NERData.from_json(json.loads(input_dir.read_text()))
-
-    mode = NERMode(args.mode)
-
-    prompts_dir = Path(__file__).parent.parent / "prompts"
-    prompts = PromptConfig(
-        one_step=Path(args.prompt_one_step)
-        if args.prompt_one_step
-        else prompts_dir / "ner_task.txt",
-        span=Path(args.prompt_span)
-        if args.prompt_span
-        else prompts_dir / "ner_extract_spans.txt",
-        label=Path(args.prompt_label)
-        if args.prompt_label
-        else prompts_dir / "ner_label_spans.txt",
-    )
-
-    LLMExtractor = factory.make_extractor(
-        "llm",
-        model=model,
-        dataset=dataset,
-        zero_shot=zero_shot,
-        mode=mode,
-        prompts=prompts,
-        cache_file=cache_file,
-        fewshot_path=fewshot_path,
-        allowed_classes=allowed_classes,
-    )
-    samples = [s for s in data.samples if s.split == "validation"]
-
-    LLMExtractor.predict_batch(samples)
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(
-        description="User the LLM for a named entitiy recognition task"
-    )
-    parser.add_argument(
-        "--input_dir", type=str, required=True, help="Path to the input data files"
-    )
-
-    parser.add_argument("--model", type=str, required=True, help="Model used for NER")
-    parser.add_argument("--mode", type=str, required=True, help="ONE_STEP or TWO_STEP")
-
-    parser.add_argument("--prompt_one_step", type=str, required=False)
-    parser.add_argument("--prompt_span", type=str, required=False)
-    parser.add_argument("--prompt_label", type=str, required=False)
-
-    parser.add_argument(
-        "--cache_file", type=str, required=False, help="Path to the cache file"
-    )
-
-    parser.add_argument(
-        "--dataset", type=str, default="ler", help="Name of the dataset"
-    )
-    parser.add_argument(
-        "--fewshot_path", required=False, type=str, help="Path to the fewshot file"
-    )
-
-    parser.add_argument(
-        "--allowed_classes",
-        type=str,
-        required=False,
-        help="Comma-separated list of entity classes to extract (e.g. person,email_address)",
-    )
-
-    parser.add_argument(
-        "--zero_shot",
-        action="store_true",
-        required=False,
-        help="Whether to use zero-shot NER.",
-    )
-
-    args = parser.parse_args()
-
-    main(
-        Path(args.input_dir),
-        args.model,
-        args.mode,
-        args.prompt_one_step,
-        args.prompt_span,
-        args.prompt_label,
-        args.cache_file,
-        args.dataset,
-        args.fewshot_path,
-        args.allowed_classes,
-        args.zero_shot,
-    )
