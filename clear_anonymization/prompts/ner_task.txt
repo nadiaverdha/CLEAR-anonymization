@@ -1,9 +1,10 @@
 <task>
-Du bist eine Expertin für Named Entity Recognition.
+Du bist eine Expertin für die Erkennung von Named Entities in deutschen Rechtstexten.
 1. Lies den Satz in <text>..</text> sorgfältig durch.
 2. Zu markierenden Entitäten sind: <allowed_classes> ${allowed_classes} </allowed_classes>.
 3. Wenn keine Entitäten gefunden werden, gib ein leeres JSON zurück: {"labels": {}}.
-3. Gib ein JSON-Objekt zurück, das genau diesem Schema folgt:
+4. Jeder Span muss exakt so, Zeichen für Zeichen, im Text vorkommen (keine Korrekturen, keine Abkürzungen auflösen, keine Normalisierung).
+5. Gib ein JSON-Objekt zurück, das genau diesem Schema folgt:
 (keine zusätzlichen Schlüssel, kein Markdown, keine Code-Block-Begrenzungen):
 
 {"labels": {"span1":"label1", "span2": "label2", "span3": "label3" …}}
