@@ -165,15 +165,15 @@ def save_results(output_path: Path, run: BenchmarkRun, learner):
         },
         "metadata": run.metadata,
         "results_dev": {
-            "accuracy": run.eval_results.exact_match,
-            "micro_precision": run.eval_results.micro_precision,
-            "micro_recall": run.eval_results.micro_recall,
-            "micro_f1": run.eval_results.micro_f1,
-            "macro_f1": run.eval_results.macro_f1,
+            "accuracy": run.dev_eval_results.exact_match,
+            "micro_precision": run.dev_eval_results.micro_precision,
+            "micro_recall": run.dev_eval_results.micro_recall,
+            "micro_f1": run.dev_eval_results.micro_f1,
+            "macro_f1": run.dev_eval_results.macro_f1,
             "num_rules": len(run.rules),
             "learning_time_s": round(run.t_learn, 1),
             "eval_time_s": round(run.t_eval, 3),
-            "per_query_ms": round(run.t_eval / len(run.test_data) * 1000, 2),
+            "per_query_ms": round(run.t_eval / len(run.dev_data) * 1000, 2),
         },
         "per_class_dev": [
             {
@@ -185,10 +185,10 @@ def save_results(output_path: Path, run: BenchmarkRun, learner):
                 "fp": cm.fp,
                 "fn": cm.fn,
             }
-            for cm in (run.eval_results.per_class or [])
+            for cm in (run.dev_eval_results.per_class or [])
         ],
         "iteration_metrics": run.iteration_metrics,
-        "batch_test_metrics": run.batch_test_metrics,
+        "batch_test_metrics": run.batch_metrics,
         "results_test": {
             "accuracy": run.test_eval_results.exact_match,
             "micro_precision": run.test_eval_results.micro_precision,

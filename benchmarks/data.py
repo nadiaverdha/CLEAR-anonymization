@@ -102,7 +102,7 @@ class BenchmarkRun:
     args: Any
     train_data: list
     eval_data: list
-    test_data: list
+    dev_data: list
     train_size: int
     eval_size: int
     dev_size: int
@@ -112,8 +112,8 @@ class BenchmarkRun:
     dev_sentences: int
     test_sentences: int
     iteration_metrics: list
-    batch_test_metrics: list
-    eval_results: Any
+    batch_metrics: list
+    dev_eval_results: Any
     test_eval_results: Any
     t_learn: float
     t_eval: float
