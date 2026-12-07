@@ -17,7 +17,7 @@ def evaluate_test(
     eval_results = evaluate_dataset(
         rules,
         test_dataset,
-        chef.learner._apply_rules,
+        chef.apply_rules,
         mode=mode,
         iou_threshold=iou_threshold,
         scope_to_rule_labels=True,

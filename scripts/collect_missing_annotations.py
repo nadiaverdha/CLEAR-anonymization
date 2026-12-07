@@ -145,7 +145,7 @@ def main():
     rule_metrics = evaluate_rules_individually(
         rules=rules,
         dataset=full_dataset,
-        apply_rules_fn=learner.learner._apply_rules,
+        apply_rules_fn=learner.apply_rules,
         mode="text",
         max_samples=config.get("max_samples"),
         iou_threshold=0.5,

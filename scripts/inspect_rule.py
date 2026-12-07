@@ -151,7 +151,7 @@ def main() -> None:
     _print_rule(rule)
     # rule = "(?:Dr\.|Mag\.|Prof\.|MMag\.|Ing\.|DI\.|PhD\.|Dipl\.-Ing\.|Bakk\.\s+iur\.|MBA|BSc|LL\.M\.|Hon\.-Prof\.|Univ\.-Prof\.|Priv\.-Doz\.|PD|OMedR|HR|VetR|Techn|StR|OStR|KR|AR|RgR|ÖkR)\s+([A-Z][a-zäöüß]+(?:\s+[A-Z][a-zäöüß]+)*(?:+-[A-Z][a-zäöüß]+)*)\b"
 
-    # Load config so we can build NERLearner (needed for _apply_rules)
+    # Load config so we can build NERLearner (needed for apply_rules)
     saved = json.loads(Path(args.rules_json).read_text())
     config = saved.get("config", {})
     learner = NERLearner(
@@ -200,7 +200,7 @@ def main() -> None:
     metrics_list = evaluate_rules_individually(
         rules=[rule],
         dataset=test_dataset,
-        apply_rules_fn=learner.learner._apply_rules,
+        apply_rules_fn=learner.apply_rules,
         mode="text",
         max_samples=eval_max_samples,
         iou_threshold=1,

@@ -1,20 +1,13 @@
 import os
 import time
-import uuid
-from pathlib import Path
-from typing import Literal
 
 from openai import OpenAI
-from pydantic import BaseModel, Field, field_validator
 from rulechef import RuleChef, Task, TaskType
 from rulechef.coordinator import AgenticCoordinator
-from rulechef.core import Dataset, Example, RuleFormat
-from rulechef.executor import RuleExecutor
+from rulechef.core import RuleFormat
 from rulechef.training_logger import TrainingDataLogger
 
 from benchmarks.schemas import RelationOutput
-from clear_anonymization.ner_datasets import load_ner_dataset_from_conll
-from clear_anonymization.ner_datasets.util import recreate_sent_relations
 
 RULE_FORMATS = {
     "regex": [RuleFormat.REGEX],
@@ -102,6 +95,9 @@ class RelationLearner(RuleChef):
             spacy_model=spacy_model,
             temperature=temperature,
         )
+
+    def apply_rules(self, rules, input_data, task_type=None, text_field=None):
+        return self.learner._apply_rules(rules, input_data, task_type, text_field)
 
     def fit_batched(
         self,

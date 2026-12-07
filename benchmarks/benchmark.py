@@ -129,7 +129,7 @@ def _run_phase(
     print_results(run)
     results = save_results(output_path, run, ctx.learner)
     if not args.no_mdreport:
-        apply_fn = ctx.learner.learner._apply_rules
+        apply_fn = ctx.learner.apply_rules
         md_path = output_path.with_suffix(".rules_report_dev.md")
         create_md_report(
             md_path,
@@ -395,7 +395,7 @@ def run_benchmark(args):
 # ── CLI ──────────────────────────────────────────────────────
 
 
-def main():
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(
         description="NER Benchmark with rule learning and cross-dataset transfer"
     )
@@ -509,7 +509,7 @@ def main():
     pre = argparse.ArgumentParser(add_help=False)
     pre.add_argument("--config", type=str, default=None)
     pre.add_argument("--resume-from", type=str, default=None)
-    pre_args, _ = pre.parse_known_args()
+    pre_args, _ = pre.parse_known_args(argv)
     config_path = pre_args.config
     if config_path is None and pre_args.resume_from:
         candidate = Path(pre_args.resume_from) / "config.yaml"
@@ -529,7 +529,7 @@ def main():
         }
         parser.set_defaults(**{k.replace("-", "_"): v for k, v in config_args.items()})
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if not args.dev_dir:
         parser.error(
             "--dev-dir is required. Note: in configs before 2026-09-28, "
@@ -565,7 +565,11 @@ def main():
             args.max_iterations = 0
     if not args.dataset_name:
         args.dataset_name = args.train_name
-    run_benchmark(args)
+    return args
+
+
+def main():
+    run_benchmark(parse_args())
 
 
 if __name__ == "__main__":

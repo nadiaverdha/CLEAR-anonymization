@@ -121,6 +121,9 @@ class NERLearner(RuleChef):
             trim_span_edges=trim_span_edges,
         )
 
+    def apply_rules(self, rules, input_data, task_type=None, text_field=None):
+        return self.learner._apply_rules(rules, input_data, task_type, text_field)
+
     def _learn_batch(self, eval_dataset, incremental, guard_drop=None):
         """learn_rules for one batch; if guard_drop is set, reject patches that drop
         eval F1 by more than guard_drop and keep the previous rules."""
