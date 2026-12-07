@@ -87,7 +87,6 @@ class DataSplit:
     eval: list
     dev: list
     test: list
-    counter_examples: list
     selected_classes: set
     n_train_docs: int
     n_eval_docs: int
@@ -152,7 +151,6 @@ def prepare_split(
     (
         train,
         eval_,
-        counter_examples,
         selected_classes,
         n_train_docs,
         n_eval_docs,
@@ -219,7 +217,6 @@ def prepare_split(
         eval=eval_,
         dev=dev,
         test=test,
-        counter_examples=counter_examples,
         selected_classes=selected_classes,
         n_train_docs=n_train_docs,
         n_eval_docs=n_eval_docs,
@@ -286,7 +283,6 @@ def prepare_relation_split(
         eval=eval_,
         dev=dev,
         test=test,
-        counter_examples=[],
         selected_classes=labels,
         n_train_docs=len({e["doc_id"] for e in train}),
         n_eval_docs=len({e["doc_id"] for e in eval_}),

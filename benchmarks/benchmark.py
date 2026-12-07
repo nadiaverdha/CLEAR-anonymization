@@ -61,6 +61,56 @@ def _refinement_step(args, use_feedback=False):
     return RefinementStep(max_iterations=args.max_iterations, use_feedback=use_feedback)
 
 
+def _make_run(args, split, c, extra_metadata=None):
+    """Build the BenchmarkRun for one finished phase (split = its data, c = its final context)."""
+    return BenchmarkRun(
+        args=args,
+        train_data=split.train,
+        eval_data=split.eval,
+        dev_data=split.dev,
+        train_size=split.n_train_docs,
+        eval_size=split.n_eval_docs,
+        dev_size=split.n_dev_docs,
+        test_size=split.n_test_docs,
+        train_sentences=len(split.train),
+        eval_sentences=len(split.eval),
+        dev_sentences=len(split.dev),
+        test_sentences=len(split.test),
+        iteration_metrics=c.iteration_metrics,
+        batch_metrics=c.batch_metrics,
+        dev_eval_results=c.eval_results,
+        test_eval_results=c.test_eval_results,
+        t_learn=c.t_learn,
+        t_eval=c.t_eval,
+        rules=c.rules,
+        selected_classes=sorted(split.selected_classes),
+        metadata={
+            **(extra_metadata or {}),
+            "best_batch_idx": c.best_batch_idx,
+            "best_batch_f1": c.best_f1,
+            "best_rules_serialized": serialize_rules(c.best_rules),
+        },
+    )
+
+
+def _restore_from_checkpoint(ctx, cp):
+    """Put the learning state saved in checkpoint cp back into ctx.
+
+    Current rules are not restored here: the caller sets them (phase 1 via
+    seed_rules in build_context, transfer via replace(..., rules=...)).
+    """
+    return replace(
+        ctx,
+        batch_metrics=cp.get("batch_metrics", []),
+        iteration_metrics=cp.get("iteration_metrics", []),
+        best_f1=cp.get("best_f1", 0.0),
+        best_rules=deserialize_rules(cp.get("best_rules", [])),
+        best_batch_idx=cp.get("best_batch_idx", -1),
+        t_learn=cp.get("t_learn", 0.0),
+        rules_snapshot=cp.get("rules_snapshot", []),
+    )
+
+
 def _run_phase(
     ctx,
     steps,
@@ -127,8 +177,6 @@ def run_benchmark(args):
         test_dir=args.test_dir,
         classes=args.classes,
     )
-    if not getattr(args, "dataset_name", None):
-        args.dataset_name = args.train_name
 
     # 2. Setup output paths (or restore from a previous run when resuming)
     resume_from = getattr(args, "resume_from", None)
@@ -200,16 +248,7 @@ def run_benchmark(args):
             ctx = add_guidance(ctx, args.guidance)
 
         if resume_from and cp_phase == "phase1":
-            ctx = replace(
-                ctx,
-                batch_metrics=cp.get("batch_metrics", []),
-                iteration_metrics=cp.get("iteration_metrics", []),
-                best_f1=cp.get("best_f1", 0.0),
-                best_rules=deserialize_rules(cp["best_rules"]),
-                best_batch_idx=cp.get("best_batch_idx", -1),
-                t_learn=cp.get("t_learn", 0.0),
-                rules_snapshot=cp.get("rules_snapshot", []),
-            )
+            ctx = _restore_from_checkpoint(ctx, cp)
             if ctx.best_rules:
                 print(
                     f"  Restored best rules (batch {ctx.best_batch_idx}, F1={ctx.best_f1:.3f})"
@@ -236,33 +275,7 @@ def run_benchmark(args):
         ctx, results = _run_phase(
             ctx,
             steps,
-            lambda c: BenchmarkRun(
-                args=args,
-                train_data=split.train,
-                eval_data=split.eval,
-                dev_data=split.dev,
-                train_size=split.n_train_docs,
-                eval_size=split.n_eval_docs,
-                dev_size=split.n_dev_docs,
-                test_size=split.n_test_docs,
-                train_sentences=len(split.train),
-                eval_sentences=len(split.eval),
-                dev_sentences=len(split.dev),
-                test_sentences=len(split.test),
-                iteration_metrics=c.iteration_metrics,
-                batch_metrics=c.batch_metrics,
-                dev_eval_results=c.eval_results,
-                test_eval_results=c.test_eval_results,
-                t_learn=c.t_learn,
-                t_eval=c.t_eval,
-                rules=c.rules,
-                selected_classes=sorted(split.selected_classes),
-                metadata={
-                    "best_batch_idx": c.best_batch_idx,
-                    "best_batch_f1": c.best_f1,
-                    "best_rules_serialized": serialize_rules(c.best_rules),
-                },
-            ),
+            lambda c: _make_run(args, split, c),
             output_dir / out_name,
             output_dir,
             args,
@@ -306,18 +319,9 @@ def run_benchmark(args):
         if resume_from and cp_phase == "transfer":
             t_start_batch = cp.get("completed_batches", 0)
             transfer_rules = deserialize_rules(cp.get("rules", []))
-            transfer_ctx = replace(
-                transfer_ctx,
-                rules=transfer_rules,
-                best_f1=cp.get("best_f1", 0.0),
-                best_rules=deserialize_rules(cp.get("best_rules", [])),
-                best_batch_idx=cp.get("best_batch_idx", -1),
-                batch_metrics=cp.get("batch_metrics", []),
-                iteration_metrics=cp.get("iteration_metrics", []),
-                t_learn=cp.get("t_learn", 0.0),
-                rules_snapshot=cp.get("rules_snapshot", []),
+            transfer_ctx = _restore_from_checkpoint(
+                replace(transfer_ctx, rules=transfer_rules), cp
             )
-
             print(
                 f"  Restored {len(transfer_rules)} transfer rules, resuming from batch {t_start_batch}"
             )
@@ -338,28 +342,11 @@ def run_benchmark(args):
         transfer_ctx, transfer_results = _run_phase(
             transfer_ctx,
             t_steps,
-            lambda c: BenchmarkRun(
-                args=transfer_args,
-                train_data=transfer.train,
-                eval_data=transfer.eval,
-                dev_data=transfer.dev,
-                train_size=transfer.n_train_docs,
-                eval_size=transfer.n_eval_docs,
-                dev_size=transfer.n_dev_docs,
-                test_size=transfer.n_test_docs,
-                train_sentences=len(transfer.train),
-                eval_sentences=len(transfer.eval),
-                dev_sentences=len(transfer.dev),
-                test_sentences=len(transfer.test),
-                iteration_metrics=c.iteration_metrics,
-                batch_metrics=c.batch_metrics,
-                dev_eval_results=c.eval_results,
-                test_eval_results=c.test_eval_results,
-                t_learn=c.t_learn,
-                t_eval=c.t_eval,
-                rules=c.rules,
-                selected_classes=sorted(transfer.selected_classes),
-                metadata={
+            lambda c: _make_run(
+                transfer_args,
+                transfer,
+                c,
+                {
                     "seeded_from": args.dataset_name,
                     "seed_rule_count": seed_rule_count,
                     "new_rules_added": len(c.rules) - seed_rule_count,
@@ -368,9 +355,6 @@ def run_benchmark(args):
                     "phase1_eval_sentences": len(split.eval),
                     "transfer_train_sentences": len(transfer.train),
                     "transfer_eval_sentences": len(transfer.eval),
-                    "best_batch_idx": c.best_batch_idx,
-                    "best_batch_f1": c.best_f1,
-                    "best_rules_serialized": serialize_rules(c.best_rules),
                 },
             ),
             output_dir / out_name.with_stem(out_name.stem + "_transfer").name,
@@ -474,6 +458,12 @@ def main():
         default=None,
         help="Opt-in frequency_penalty for every LLM call (discourages repetition loops); default: not sent",
     )
+    parser.add_argument(
+        "--trim-span-edges",
+        action="store_true",
+        help="Strip whitespace/punctuation from the edges of predicted spans (rulechef RuleExecutor)",
+    )
+
     parser.add_argument("--interleave-failures", action="store_true")
     parser.add_argument("--max-iterations", type=int, default=3)
     parser.add_argument("--batch-size", type=int, default=20)
@@ -571,7 +561,8 @@ def main():
                 f"--feedback: setting max-iterations {args.max_iterations} → 0 (feedback only, no refinement)"
             )
             args.max_iterations = 0
-
+    if not args.dataset_name:
+        args.dataset_name = args.train_name
     run_benchmark(args)
 
 
