@@ -1,4 +1,3 @@
-import inspect
 import os
 import tempfile
 import time
@@ -51,6 +50,7 @@ class NERLearner(RuleChef):
         concise_reasoning: bool = True,
         context_window: int | None = 64000,
         frequency_penalty: float | None = None,
+        trim_span_edges: bool = False,
     ):
         """
         RuleChef learner for German legal NER.
@@ -88,14 +88,6 @@ class NERLearner(RuleChef):
                 "⚠ enable_prune / audit_interval / enable_critic / critic_interval "
                 "have no effect without agentic=True"
             )
-        extra_kwargs = {}
-        if frequency_penalty is not None:
-            if "frequency_penalty" in inspect.signature(RuleChef.__init__).parameters:
-                extra_kwargs["frequency_penalty"] = frequency_penalty
-            else:
-                raise ValueError(
-                    "frequency_penalty is set, but the installed rulechef does not support it"
-                )
         super().__init__(
             task=task,
             client=client,
@@ -121,12 +113,12 @@ class NERLearner(RuleChef):
             scope_to_rule_labels=scope_to_rule_labels,
             target_labels=sorted(selected_classes),
             max_rules_per_class=max_rules_per_class,
-            # frequency_penalty=frequency_penalty,
+            frequency_penalty=frequency_penalty,
             concise_reasoning=concise_reasoning,
             # vLLM --max-model-len; lets rulechef pick a smaller patch prompt
             # variant instead of sending one the server rejects (HTTP 400).
             context_window=context_window,
-            **extra_kwargs,
+            trim_span_edges=trim_span_edges,
         )
 
     def _learn_batch(self, eval_dataset, incremental, guard_drop=None):
@@ -157,17 +149,18 @@ class NERLearner(RuleChef):
         self,
         train_data,
         eval_dataset,
-        batch_size=40,
-        past_batches=2,
-        refine_per_batch=1,
-        refine_every=1,
+        *,
+        batch_size,
+        past_batches,
+        refine_per_batch,
+        refine_every,
+        holdout_fraction,
+        split_seed,
+        max_patch_f1_drop,
+        start_batch=0,
+        seed_rules=None,
         iteration_callback=None,
         batch_callback=None,
-        seed_rules=None,
-        start_batch=0,
-        holdout_fraction=0.0,
-        split_seed=42,
-        max_patch_f1_drop=None,
     ):
         """Learn rules incrementally, one batch of training examples at a time.
 

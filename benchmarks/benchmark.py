@@ -231,7 +231,7 @@ def run_benchmark(args):
             phase1_history = json.loads(phase1_history_path.read_text())
     else:
         seed_rules = []
-        if resume_from and cp_phase == "phase1" and cp.get("rules"):
+        if resume_from and cp_phase == "phase1":
             seed_rules = deserialize_rules(cp["rules"])
             print(
                 f"  Restored {len(seed_rules)} rules from checkpoint, resuming phase 1 from batch {cp.get('completed_batches', 0)}"

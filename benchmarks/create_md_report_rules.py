@@ -567,6 +567,7 @@ def main():
     executor = RuleExecutor(
         overlap_strategy=overlap_strategy,
         cross_type_overlaps=cross_type_overlaps,
+        trim_span_edges=config.get("trim_span_edges", False),
     )
     print(f"Overlap: strategy={overlap_strategy}, cross_type={cross_type_overlaps}")
 
@@ -609,7 +610,7 @@ def main():
         args=run_args,
         train_data=[],
         eval_data=[],
-        test_data=test_data,
+        dev_data=test_data,
         train_size=config.get("train_size", 0),
         eval_size=config.get("eval_size", 0),
         dev_size=config.get("dev_size", 0),
@@ -619,8 +620,8 @@ def main():
         dev_sentences=config.get("dev_sentences", 0),
         test_sentences=len(test_data),
         iteration_metrics=[],
-        batch_test_metrics=[],
-        eval_results=None,
+        batch_metrics=[],
+        dev_eval_results=None,
         test_eval_results=None,
         t_learn=0.0,
         t_eval=0.0,

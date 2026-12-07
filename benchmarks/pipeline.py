@@ -1,6 +1,5 @@
 import copy
 import json
-import random
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, replace
@@ -99,11 +98,8 @@ class SynthesisStep(Step):
         self.max_patch_f1_drop = max_patch_f1_drop
 
     def run(self, ctx: StepContext) -> StepContext:
-        if self.synthesis_strategy != "bulk":
-            train_for_chef = ctx.split.train + ctx.split.counter_examples
-            random.Random(self.seed).shuffle(train_for_chef)
-        else:
-            train_for_chef = ctx.split.train
+
+        train_for_chef = ctx.split.train
         batch_metrics = list(ctx.batch_metrics)  # copy to avoid mutating context
         iteration_metrics = list(ctx.iteration_metrics)
         rules_snapshot = list(ctx.rules_snapshot)
@@ -421,6 +417,7 @@ def build_context(
             concise_reasoning=args.concise_reasoning,
             context_window=args.context_window,
             frequency_penalty=args.frequency_penalty,
+            trim_span_edges=args.trim_span_edges,
         )
         eval_dataset = make_dataset(f"{split.name}_eval", split.eval, learner.task)
         dev_dataset = make_dataset(f"{split.name}_dev", split.dev, learner.task)

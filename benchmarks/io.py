@@ -157,6 +157,7 @@ def save_results(output_path: Path, run: BenchmarkRun, learner):
             "cross_type_overlaps": learner.cross_type_overlaps,
             "scope_to_rule_labels": learner.scope_to_rule_labels,
             "frequency_penalty": getattr(learner, "frequency_penalty", None),
+            "trim_span_edges": learner.trim_span_edges,
             "temperature": learner.temperature,
             "overlap_strategy": learner.overlap_strategy,
             "interleave_failures": args.interleave_failures,
