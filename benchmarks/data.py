@@ -116,6 +116,7 @@ class BenchmarkRun:
     test_eval_results: Any
     t_learn: float
     t_eval: float
+    t_eval_test: float
     rules: list
     selected_classes: set[str] | list[str]
     metadata: dict = field(default_factory=dict)

@@ -1,5 +1,4 @@
 import argparse
-import copy
 import json
 import shutil
 import tempfile
@@ -9,6 +8,7 @@ from pathlib import Path
 import yaml
 from rulechef.training_logger import TrainingDataLogger
 
+from benchmarks.config import BenchmarkConfig
 from benchmarks.create_md_report_rules import create_md_report
 from benchmarks.data import (
     BenchmarkRun,
@@ -49,8 +49,6 @@ def _synthesis_step(args, phase, start_batch=0):
         refine_every=args.refine_every,
         start_batch=start_batch,
         phase=phase,
-        synthesis_strategy=args.synthesis_strategy,
-        seed=args.seed,
         holdout_fraction=args.holdout_fraction,
         split_seed=args.seed,
         max_patch_f1_drop=args.max_patch_f1_drop,
@@ -82,6 +80,7 @@ def _make_run(args, split, c, extra_metadata=None):
         test_eval_results=c.test_eval_results,
         t_learn=c.t_learn,
         t_eval=c.t_eval,
+        t_eval_test=c.t_eval_test,
         rules=c.rules,
         selected_classes=sorted(split.selected_classes),
         metadata={
@@ -334,12 +333,14 @@ def run_benchmark(args):
             t_steps.append(_refinement_step(args, use_feedback=False))
         t_steps.append(EvaluationStep())
 
-        transfer_args = copy.copy(args)
-        transfer_args.dataset_name = args.transfer_name
-        transfer_args.train_name = args.transfer_name
-        transfer_args.train_dir = args.transfer_train_dir
-        transfer_args.dev_dir = args.transfer_dev_dir or args.dev_dir
-        transfer_args.test_dir = args.transfer_test_dir or args.test_dir
+        transfer_args = replace(
+            args,
+            dataset_name=args.transfer_name,
+            train_name=args.transfer_name,
+            train_dir=args.transfer_train_dir,
+            dev_dir=args.transfer_dev_dir or args.dev_dir,
+            test_dir=args.transfer_test_dir or args.test_dir,
+        )
 
         transfer_ctx, transfer_results = _run_phase(
             transfer_ctx,
@@ -565,7 +566,7 @@ def parse_args(argv=None):
             args.max_iterations = 0
     if not args.dataset_name:
         args.dataset_name = args.train_name
-    return args
+    return BenchmarkConfig(**vars(args))
 
 
 def main():

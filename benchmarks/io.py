@@ -111,9 +111,6 @@ def load_rules_from_json(path: str | Path) -> list:
 
 # ── Save results ─────────────────────────────────────────
 def results_config(args, run, learner) -> dict:
-    """The "config" section of a results JSON: run settings, data sizes and
-    the learner values that were actually used. Key names are read by the
-    report scripts, so don't rename them."""
     return {
         "shots": args.shots,
         "model": args.model,
@@ -182,6 +179,7 @@ def save_results(output_path: Path, run: BenchmarkRun, learner):
             "learning_time_s": round(run.t_learn, 1),
             "eval_time_s": round(run.t_eval, 3),
             "per_query_ms": round(run.t_eval / len(run.dev_data) * 1000, 2),
+            "per_doc_ms": round(run.t_eval / run.dev_size * 1000, 2),
         },
         "per_class_dev": [
             {
@@ -203,6 +201,9 @@ def save_results(output_path: Path, run: BenchmarkRun, learner):
             "micro_recall": run.test_eval_results.micro_recall,
             "micro_f1": run.test_eval_results.micro_f1,
             "macro_f1": run.test_eval_results.macro_f1,
+            "eval_time_s": round(run.t_eval_test, 3),
+            "per_query_ms": round(run.t_eval_test / run.test_sentences * 1000, 2),
+            "per_doc_ms": round(run.t_eval_test / run.test_size * 1000, 2),
         },
         "per_class_test": [
             {

@@ -40,6 +40,7 @@ class StepContext:
     best_batch_idx: int = -1
     t_learn: float = 0.0
     t_eval: float = 0.0
+    t_eval_test: float = 0.0
     eval_results: Any = None
     test_eval_results: Any = None
     rules_snapshot: list = field(default_factory=list)
@@ -79,8 +80,6 @@ class SynthesisStep(Step):
         refine_every,
         start_batch,
         phase,
-        synthesis_strategy,
-        seed=42,
         holdout_fraction=0.0,
         split_seed=42,
         max_patch_f1_drop=None,
@@ -91,8 +90,6 @@ class SynthesisStep(Step):
         self.refine_every = refine_every
         self.start_batch = start_batch
         self.phase = phase
-        self.seed = seed
-        self.synthesis_strategy = synthesis_strategy
         self.holdout_fraction = holdout_fraction
         self.split_seed = split_seed
         self.max_patch_f1_drop = max_patch_f1_drop
@@ -105,6 +102,7 @@ class SynthesisStep(Step):
         rules_snapshot = list(ctx.rules_snapshot)
         on_iteration = make_oniteration_callback(iteration_metrics)
         t_step0 = time.time()
+        t_eval_batches = 0.0
         best = {
             "f1": ctx.best_f1,
             "rules": list(ctx.best_rules) if ctx.best_rules else [],
@@ -112,7 +110,9 @@ class SynthesisStep(Step):
         }
 
         def on_batch(batch_idx, rules):
+            nonlocal t_eval_batches
             rules_snapshot.append({"batch": batch_idx, "rules": serialize_rules(rules)})
+            t0 = time.time()
             result, _ = evaluate_test(
                 ctx.dev_dataset,
                 rules,
@@ -125,6 +125,7 @@ class SynthesisStep(Step):
                 ctx.learner,
                 target_labels=ctx.split.selected_classes,
             )
+            t_eval_batches += time.time() - t0
             batch_metrics.append(
                 {
                     "batch": batch_idx,
@@ -158,7 +159,9 @@ class SynthesisStep(Step):
                         "batch_metrics": batch_metrics,
                         "iteration_metrics": iteration_metrics,
                         "rules_snapshot": rules_snapshot,
-                        "t_learn": ctx.t_learn + (time.time() - t_step0),
+                        "t_learn": ctx.t_learn
+                        + (time.time() - t_step0)
+                        - t_eval_batches,
                         "timestamp": datetime.now().isoformat(),
                     },
                 )
@@ -190,6 +193,7 @@ class SynthesisStep(Step):
             )
 
         rules, new_t_learn = fit_result
+        new_t_learn -= t_eval_batches
         final_rules = best["rules"] if best["rules"] else rules
         history_entry = {
             "phase": "train",
@@ -350,6 +354,7 @@ class EvaluationStep(Step):
             eval_results=dev_eval_results,
             test_eval_results=test_eval_results,
             t_eval=t_eval_dev,
+            t_eval_test=t_eval_test,
         )
 
 
