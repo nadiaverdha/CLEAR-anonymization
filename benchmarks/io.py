@@ -110,61 +110,67 @@ def load_rules_from_json(path: str | Path) -> list:
 
 
 # ── Save results ─────────────────────────────────────────
+def results_config(args, run, learner) -> dict:
+    """The "config" section of a results JSON: run settings, data sizes and
+    the learner values that were actually used. Key names are read by the
+    report scripts, so don't rename them."""
+    return {
+        "shots": args.shots,
+        "model": args.model,
+        "format": args.format,
+        "max_rules": args.max_rules,
+        "max_samples": args.max_samples,
+        "max_iterations": args.max_iterations,
+        "seed": args.seed,
+        "dev_dir": args.dev_dir,
+        "train_dir": args.train_dir,
+        "test_dir": args.test_dir,
+        "train_size": run.train_size,
+        "eval_size": run.eval_size,
+        "dev_size": run.dev_size,
+        "test_size": run.test_size,
+        "train_sentences": run.train_sentences,
+        "eval_sentences": run.eval_sentences,
+        "dev_sentences": run.dev_sentences,
+        "test_sentences": run.test_sentences,
+        "use_grex": not args.no_grex,
+        **effective_agentic_settings(args),
+        "sampling_strategy": args.sampling_strategy,
+        "train_ratio": args.train_ratio,
+        "neg_ratio": args.neg_ratio,
+        "eval_neg_ratio": args.eval_neg_ratio,
+        "pool_size": args.pool_size,
+        "batch_size": args.batch_size,
+        "past_batches": args.past_batches,
+        "refine_per_batch": args.refine_per_batch,
+        "synthesis_strategy": args.synthesis_strategy,
+        "selected_classes": run.selected_classes,
+        "train_name": args.train_name,
+        "test_name": args.test_name,
+        "transfer_name": args.transfer_name,
+        "transfer_test_name": args.transfer_test_name,
+        "max_counter_examples": args.max_counter_examples,
+        "max_rules_per_class": args.max_rules_per_class,
+        "concise_reasoning": args.concise_reasoning,
+        "context_window": args.context_window,
+        "llm_seed": learner.seed,
+        "use_spacy_ner": learner.use_spacy_ner,
+        "cross_type_overlaps": learner.cross_type_overlaps,
+        "scope_to_rule_labels": learner.scope_to_rule_labels,
+        "frequency_penalty": getattr(learner, "frequency_penalty", None),
+        "trim_span_edges": learner.trim_span_edges,
+        "temperature": learner.temperature,
+        "overlap_strategy": learner.overlap_strategy,
+        "interleave_failures": args.interleave_failures,
+        "refine_every": args.refine_every,
+        "max_patch_f1_drop": args.max_patch_f1_drop,
+    }
+
+
 def save_results(output_path: Path, run: BenchmarkRun, learner):
     """Write config, dev/test metrics, per-class scores and rules of a run to JSON."""
-    args = run.args
     results = {
-        "config": {
-            "shots": args.shots,
-            "model": args.model,
-            "format": args.format,
-            "max_rules": args.max_rules,
-            "max_samples": args.max_samples,
-            "max_iterations": args.max_iterations,
-            "seed": args.seed,
-            "dev_dir": args.dev_dir,
-            "train_dir": args.train_dir,
-            "test_dir": args.test_dir,
-            "train_size": run.train_size,
-            "eval_size": run.eval_size,
-            "dev_size": run.dev_size,
-            "test_size": run.test_size,
-            "train_sentences": run.train_sentences,
-            "eval_sentences": run.eval_sentences,
-            "dev_sentences": run.dev_sentences,
-            "test_sentences": run.test_sentences,
-            "use_grex": not args.no_grex,
-            **effective_agentic_settings(args),
-            "sampling_strategy": args.sampling_strategy,
-            "train_ratio": args.train_ratio,
-            "neg_ratio": args.neg_ratio,
-            "eval_neg_ratio": args.eval_neg_ratio,
-            "pool_size": args.pool_size,
-            "batch_size": args.batch_size,
-            "past_batches": args.past_batches,
-            "refine_per_batch": args.refine_per_batch,
-            "synthesis_strategy": args.synthesis_strategy,
-            "selected_classes": run.selected_classes,
-            "train_name": args.train_name,
-            "test_name": args.test_name,
-            "transfer_name": args.transfer_name,
-            "transfer_test_name": args.transfer_test_name,
-            "max_counter_examples": args.max_counter_examples,
-            "max_rules_per_class": args.max_rules_per_class,
-            "concise_reasoning": args.concise_reasoning,
-            "context_window": args.context_window,
-            "llm_seed": learner.seed,
-            "use_spacy_ner": learner.use_spacy_ner,
-            "cross_type_overlaps": learner.cross_type_overlaps,
-            "scope_to_rule_labels": learner.scope_to_rule_labels,
-            "frequency_penalty": getattr(learner, "frequency_penalty", None),
-            "trim_span_edges": learner.trim_span_edges,
-            "temperature": learner.temperature,
-            "overlap_strategy": learner.overlap_strategy,
-            "interleave_failures": args.interleave_failures,
-            "refine_every": args.refine_every,
-            "max_patch_f1_drop": args.max_patch_f1_drop,
-        },
+        "config": results_config(run.args, run, learner),
         "metadata": run.metadata,
         "results_dev": {
             "accuracy": run.dev_eval_results.exact_match,
@@ -222,6 +228,11 @@ def save_results(output_path: Path, run: BenchmarkRun, learner):
     return results
 
 
+def config_yaml_dict(args) -> dict:
+    """Settings written to config.yaml; read back by --config / --resume-from."""
+    return {k.replace("_", "-"): v for k, v in vars(args).items() if k != "config"}
+
+
 def setup_output_paths(args, selected_classes):
     storage_dir = tempfile.mkdtemp(prefix="rulechef_bench_")
 
@@ -272,9 +283,7 @@ def setup_output_paths(args, selected_classes):
 
     config_name = f"config_refined{suffix}.yaml" if args.rules_json else "config.yaml"
     config_path = output_dir / config_name
-    config_dict = {
-        k.replace("_", "-"): v for k, v in vars(args).items() if k not in ("config",)
-    }
+    config_dict = config_yaml_dict(args)
     with open(config_path, "w") as f:
         yaml.dump(config_dict, f, default_flow_style=False, allow_unicode=True)
     print(f"Config saved to {config_path}")
