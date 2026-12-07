@@ -179,7 +179,7 @@ def run_benchmark(args):
     )
 
     # 2. Setup output paths (or restore from a previous run when resuming)
-    resume_from = getattr(args, "resume_from", None)
+    resume_from = args.resume_from
     cp = {}
     cp_phase = "phase1"
     if resume_from:
@@ -336,6 +336,8 @@ def run_benchmark(args):
 
         transfer_args = copy.copy(args)
         transfer_args.dataset_name = args.transfer_name
+        transfer_args.train_name = args.transfer_name
+        transfer_args.train_dir = args.transfer_train_dir
         transfer_args.dev_dir = args.transfer_dev_dir or args.dev_dir
         transfer_args.test_dir = args.transfer_test_dir or args.test_dir
 
@@ -455,8 +457,8 @@ def main():
     parser.add_argument(
         "--frequency-penalty",
         type=float,
-        default=None,
-        help="Opt-in frequency_penalty for every LLM call (discourages repetition loops); default: not sent",
+        default=0.1,
+        help="frequency_penalty for every LLM call (discourages repetition loops); 0 disables it",
     )
     parser.add_argument(
         "--trim-span-edges",

@@ -123,6 +123,7 @@ def save_results(output_path: Path, run: BenchmarkRun, learner):
             "max_iterations": args.max_iterations,
             "seed": args.seed,
             "dev_dir": args.dev_dir,
+            "train_dir": args.train_dir,
             "test_dir": args.test_dir,
             "train_size": run.train_size,
             "eval_size": run.eval_size,
