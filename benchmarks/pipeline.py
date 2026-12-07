@@ -361,7 +361,7 @@ def build_context(
     logger=None,
     rules: list | None = None,
 ) -> StepContext:
-    if getattr(args, "task", "ner") == "relation":
+    if args.task == "relation":
         learner = RelationLearner(
             model=args.model,
             dataset_name=split.name,

@@ -136,8 +136,8 @@ def save_results(output_path: Path, run: BenchmarkRun, learner):
             **effective_agentic_settings(args),
             "sampling_strategy": args.sampling_strategy,
             "train_ratio": args.train_ratio,
-            "neg_ratio": getattr(args, "neg_ratio", None),
-            "eval_neg_ratio": getattr(args, "eval_neg_ratio", None),
+            "neg_ratio": args.neg_ratio,
+            "eval_neg_ratio": args.eval_neg_ratio,
             "pool_size": args.pool_size,
             "batch_size": args.batch_size,
             "past_batches": args.past_batches,
@@ -149,9 +149,9 @@ def save_results(output_path: Path, run: BenchmarkRun, learner):
             "transfer_name": args.transfer_name,
             "transfer_test_name": args.transfer_test_name,
             "max_counter_examples": args.max_counter_examples,
-            "max_rules_per_class": getattr(args, "max_rules_per_class", None),
-            "concise_reasoning": getattr(args, "concise_reasoning", None),
-            "context_window": getattr(args, "context_window", None),
+            "max_rules_per_class": args.max_rules_per_class,
+            "concise_reasoning": args.concise_reasoning,
+            "context_window": args.context_window,
             "llm_seed": learner.seed,
             "use_spacy_ner": learner.use_spacy_ner,
             "cross_type_overlaps": learner.cross_type_overlaps,
@@ -162,7 +162,7 @@ def save_results(output_path: Path, run: BenchmarkRun, learner):
             "overlap_strategy": learner.overlap_strategy,
             "interleave_failures": args.interleave_failures,
             "refine_every": args.refine_every,
-            "max_patch_f1_drop": getattr(args, "max_patch_f1_drop", None),
+            "max_patch_f1_drop": args.max_patch_f1_drop,
         },
         "metadata": run.metadata,
         "results_dev": {
@@ -231,7 +231,7 @@ def setup_output_paths(args, selected_classes):
     ).strip()
     num_classes = len(selected_classes)
 
-    if args.rules_json and getattr(args, "feedback", None):
+    if args.rules_json and args.feedback:
         output_dir = Path(args.rules_json).parent
         output_dir.mkdir(parents=True, exist_ok=True)
     else:

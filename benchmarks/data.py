@@ -161,8 +161,8 @@ def prepare_split(
         classes=class_list,
         pool_size=args.pool_size,
         train_ratio=args.train_ratio,
-        neg_ratio=getattr(args, "neg_ratio", None),
-        eval_neg_ratio=getattr(args, "eval_neg_ratio", None),
+        neg_ratio=args.neg_ratio,
+        eval_neg_ratio=args.eval_neg_ratio,
     )
 
     if dev_all:
@@ -196,8 +196,8 @@ def prepare_split(
     n_train_neg = sum(1 for s in train if not s["entities"])
     print(
         f"Negatives   — train: {n_train_neg}, eval: {n_eval_neg} "
-        f"(neg_ratio={getattr(args, 'neg_ratio', None)}, "
-        f"eval_neg_ratio={getattr(args, 'eval_neg_ratio', None)})"
+        f"(neg_ratio={args.neg_ratio}, "
+        f"eval_neg_ratio={args.eval_neg_ratio})"
     )
 
     print(
