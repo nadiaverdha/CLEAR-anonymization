@@ -93,11 +93,7 @@ def _make_run(args, split, c, extra_metadata=None):
 
 
 def _restore_from_checkpoint(ctx, cp):
-    """Put the learning state saved in checkpoint cp back into ctx.
-
-    Current rules are not restored here: the caller sets them (phase 1 via
-    seed_rules in build_context, transfer via replace(..., rules=...)).
-    """
+    """Put the learning state saved in checkpoint cp back into ctx."""
     return replace(
         ctx,
         batch_metrics=cp.get("batch_metrics", []),
