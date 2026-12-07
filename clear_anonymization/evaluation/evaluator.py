@@ -26,35 +26,6 @@ def evaluate_test(
     return eval_results, time.time() - t0
 
 
-def check_overlap(pred, gold, threshold=1):
-    """Return True if a predicted span matches a gold span.
-
-    threshold == 1: match by text only (positions are ignored).
-    threshold < 1: match if the character IoU of the spans >= threshold.
-    """
-    pred_start, pred_end = pred["start"], pred["end"]
-    gold_start, gold_end = gold["start"], gold["end"]
-
-    if threshold == 1:
-        return pred["text"] == gold["text"]
-
-    overlap_start = max(pred_start, gold_start)
-
-    overlap_end = min(pred_end, gold_end)
-
-    # no overlap
-    if overlap_end <= overlap_start:
-        return False
-
-    overlap = overlap_end - overlap_start
-    # print(pred["text"], gold["text"],overlap)
-    union = max(pred_end, gold_end) - min(pred_start, gold_start)
-    iou = overlap / union
-    # print(iou,"->>>>",threshold,iou >= threshold)
-
-    return iou >= threshold
-
-
 def classify_fp(pred: dict, gold_entities: list[dict]) -> str:
     """Explain a false positive by comparing it to the gold entities.
 
