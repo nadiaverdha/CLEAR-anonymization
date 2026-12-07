@@ -71,7 +71,7 @@ def sample_train_eval(
     The split is done per document, so sentences of one document never
     end up in both train and eval.
 
-    Returns (train, eval, counter_examples, classes, n_train_docs, n_eval_docs).
+    Returns (train, eval, classes, n_train_docs, n_eval_docs).
     """
     rng = random.Random(seed)
 
@@ -134,8 +134,10 @@ def sample_train_eval(
     if eval_negatives:
         eval_ = eval_ + eval_negatives
         rng.shuffle(eval_)
+    n_train_docs = len({s["doc_id"] for s in train})
+    n_eval_docs = len({s["doc_id"] for s in eval_})
 
-    return train, eval_, [], classes, len(pos_train_docs), len(pos_eval_docs)
+    return train, eval_, classes, n_train_docs, n_eval_docs
 
 
 def sample_relation_stratified(
