@@ -101,13 +101,27 @@ class SynthesisStep(Step):
         iteration_metrics = list(ctx.iteration_metrics)
         rules_snapshot = list(ctx.rules_snapshot)
         on_iteration = make_oniteration_callback(iteration_metrics)
-        t_step0 = time.time()
-        t_eval_batches = 0.0
         best = {
             "f1": ctx.best_f1,
             "rules": list(ctx.best_rules) if ctx.best_rules else [],
             "batch_idx": ctx.best_batch_idx,
         }
+        # seed rules (--rules-json or transfer) compete for best
+        if ctx.rules and not best["rules"]:
+            seed_result, _ = evaluate_test(
+                ctx.dev_dataset,
+                ctx.rules,
+                ctx.learner,
+                target_labels=ctx.split.selected_classes,
+            )
+            best = {
+                "f1": seed_result.micro_f1,
+                "rules": copy.deepcopy(list(ctx.rules)),
+                "batch_idx": -1,
+            }
+            print(f"  [seed] dev micro_f1={seed_result.micro_f1:.3f}")
+        t_step0 = time.time()
+        t_eval_batches = 0.0
 
         def on_batch(batch_idx, rules):
             nonlocal t_eval_batches
@@ -236,7 +250,7 @@ class RefinementStep(Step):
     only if dev F1 does not drop; otherwise keep the pre-refine rules.
     """
 
-    def __init__(self, *, max_iterations, holdout_fraction=0.2, split_seed=42):
+    def __init__(self, *, max_iterations, holdout_fraction=0.0, split_seed=42):
         self.max_iterations = max_iterations
         self.holdout_fraction = holdout_fraction
         self.split_seed = split_seed
@@ -296,6 +310,14 @@ class RefinementStep(Step):
             "iteration_metrics": iteration_metrics,
             "timestamp": datetime.now().isoformat(),
         }
+        if kept_refined:
+            return replace(
+                ctx,
+                rules=rules,
+                best_rules=rules,
+                best_f1=refined_dev.micro_f1,
+                history=ctx.history + [history_entry],
+            )
         return replace(ctx, rules=rules, history=ctx.history + [history_entry])
 
 
