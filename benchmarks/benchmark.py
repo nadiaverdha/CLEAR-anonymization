@@ -55,10 +55,9 @@ def _synthesis_step(args, phase, start_batch=0):
     )
 
 
-def _refinement_step(args, use_feedback=False):
+def _refinement_step(args):
     return RefinementStep(
         max_iterations=args.max_iterations,
-        use_feedback=use_feedback,
         holdout_fraction=args.holdout_fraction,
         split_seed=args.seed,
     )
@@ -267,7 +266,11 @@ def run_benchmark(args):
         if args.feedback and args.skip_synthesis:
             steps.append(FeedbackStep(feedback_path=args.feedback))
         if args.max_iterations > 0:
-            steps.append(_refinement_step(args, use_feedback=bool(args.feedback)))
+            steps.append(
+                _refinement_step(
+                    args,
+                )
+            )
 
         steps.append(EvaluationStep())
 
@@ -330,7 +333,7 @@ def run_benchmark(args):
         if not skip_synth:
             t_steps.append(_synthesis_step(args, "transfer", t_start_batch))
         if args.max_iterations > 0:
-            t_steps.append(_refinement_step(args, use_feedback=False))
+            t_steps.append(_refinement_step(args))
         t_steps.append(EvaluationStep())
 
         transfer_args = replace(
