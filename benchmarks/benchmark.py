@@ -56,7 +56,12 @@ def _synthesis_step(args, phase, start_batch=0):
 
 
 def _refinement_step(args, use_feedback=False):
-    return RefinementStep(max_iterations=args.max_iterations, use_feedback=use_feedback)
+    return RefinementStep(
+        max_iterations=args.max_iterations,
+        use_feedback=use_feedback,
+        holdout_fraction=args.holdout_fraction,
+        split_seed=args.seed,
+    )
 
 
 def _make_run(args, split, c, extra_metadata=None):

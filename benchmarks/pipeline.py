@@ -232,13 +232,14 @@ class SynthesisStep(Step):
 class RefinementStep(Step):
     """Final refinement of the best rules.
 
-    Refines on the eval set (on dev when use_feedback). Keep the refined rules
+    Refines on the eval set. Keep the refined rules
     only if dev F1 does not drop; otherwise keep the pre-refine rules.
     """
 
-    def __init__(self, *, max_iterations, use_feedback=False):
+    def __init__(self, *, max_iterations, holdout_fraction=0.2, split_seed=42):
         self.max_iterations = max_iterations
-        self.use_feedback = use_feedback
+        self.holdout_fraction = holdout_fraction
+        self.split_seed = split_seed
 
     def run(self, ctx: StepContext) -> StepContext:
         # frozen copy: refine() stamps validated_precision in place
@@ -256,12 +257,13 @@ class RefinementStep(Step):
         )
         iteration_metrics = []
         on_iteration = make_oniteration_callback(iteration_metrics)
-        dataset = ctx.dev_dataset if self.use_feedback else ctx.eval_dataset
         rules, refine_eval = ctx.learner.refine(
             copy.deepcopy(rules_to_refine),
-            dataset,
+            ctx.eval_dataset,
             max_iterations=self.max_iterations,
             iteration_callback=on_iteration,
+            holdout_fraction=self.holdout_fraction,
+            split_seed=self.split_seed,
         )
         if refine_eval:
             print(f"  Eval micro F1: {refine_eval.micro_f1:.1%}")
