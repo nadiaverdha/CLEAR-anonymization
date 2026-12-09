@@ -264,7 +264,6 @@ def run_benchmark(args):
         if args.max_iterations > 0:
             steps.append(_refinement_step(args, use_feedback=bool(args.feedback)))
 
-        # steps.append(EvaluationStep())
         steps.append(EvaluationStep())
 
         ctx, results = _run_phase(

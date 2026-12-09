@@ -243,7 +243,6 @@ def prepare_relation_split(
     contain all relation examples with these labels from dev_dir/test_dir.
     """
 
-    print(f"\nLoading {name} relation dataset...")
     print(f"\nLoading {name} dataset...")
 
     train_all = load_ner_dataset_from_conll(train_dir)
