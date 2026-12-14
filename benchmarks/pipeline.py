@@ -447,6 +447,7 @@ def build_context(
             context_window=args.context_window,
             frequency_penalty=args.frequency_penalty,
             trim_span_edges=args.trim_span_edges,
+            task_description=args.task_description,
         )
         eval_dataset = make_dataset(f"{split.name}_eval", split.eval, learner.task)
         dev_dataset = make_dataset(f"{split.name}_dev", split.dev, learner.task)

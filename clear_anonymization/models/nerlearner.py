@@ -16,6 +16,11 @@ RULE_FORMATS = {
     "spacy": RuleFormat.SPACY,
 }
 
+DEFAULT_TASK_DESCRIPTION = (
+    "Recognize named entities in German legal text. Entities to look for: {classes}. "
+    "German capitalizes all nouns, so rules must use strong context anchors. "
+)
+
 
 class NERLearner(RuleChef):
     def __init__(
@@ -51,6 +56,7 @@ class NERLearner(RuleChef):
         context_window: int | None = 64000,
         frequency_penalty: float | None = None,
         trim_span_edges: bool = False,
+        task_description: str | None = None,
     ):
         """
         RuleChef learner for German legal NER.
@@ -58,9 +64,13 @@ class NERLearner(RuleChef):
         `agentic=True`, an AgenticCoordinator. critic/prune/audit options
         have no effect without `agentic`.
         """
+
+        description = (task_description or DEFAULT_TASK_DESCRIPTION).format(
+            classes=", ".join(sorted(selected_classes))
+        )
         task = Task(
             name="German Legal Named Entity Recognition",
-            description=f"Recognize named entities in German legal text. Entities to look for: {', '.join(sorted(selected_classes))}. German capitalizes all nouns, so rules must use strong context anchors ",
+            description=description,
             input_schema={"text": "str"},
             output_schema=NEROutput,
             type=TaskType.NER,

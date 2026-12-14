@@ -469,7 +469,12 @@ def parse_args(argv=None):
         action="store_true",
         help="Strip whitespace/punctuation from the edges of predicted spans (rulechef RuleExecutor)",
     )
-
+    parser.add_argument(
+        "--task-description",
+        type=str,
+        default=None,
+        help="Task description sent to the LLM; {classes} is replaced by the selected classes. Default: DEFAULT_TASK_DESCRIPTION in nerlearner.py",
+    )
     parser.add_argument("--interleave-failures", action="store_true")
     parser.add_argument("--max-iterations", type=int, default=3)
     parser.add_argument("--batch-size", type=int, default=20)

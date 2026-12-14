@@ -179,6 +179,10 @@ def append_overall_metrics(
                         getattr(config, "max_iterations", "N/A"),
                     ],
                     ["Seed", getattr(config, "seed", "N/A")],
+                    [
+                        "Task description",
+                        getattr(config, "task_description", None) or "default",
+                    ],
                     ["Agentic", agentic_cfg["agentic"]],
                     ["Enable Critic", agentic_cfg["enable_critic"]],
                     ["Enable Prune", agentic_cfg["enable_prune"]],
