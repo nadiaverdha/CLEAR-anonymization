@@ -45,6 +45,7 @@ class BenchmarkConfig:
     context_window: int
     frequency_penalty: float | None
     trim_span_edges: bool
+    regex_guide: str | None
     task_description: str | None
     interleave_failures: bool
     max_iterations: int

@@ -475,6 +475,7 @@ def parse_args(argv=None):
         default=None,
         help="Task description sent to the LLM; {classes} is replaced by the selected classes. Default: DEFAULT_TASK_DESCRIPTION in nerlearner.py",
     )
+    parser.add_argument("--regex-guide", type=str, default=None)
     parser.add_argument("--interleave-failures", action="store_true")
     parser.add_argument("--max-iterations", type=int, default=3)
     parser.add_argument("--batch-size", type=int, default=20)
@@ -574,6 +575,7 @@ def parse_args(argv=None):
             args.max_iterations = 0
     if not args.dataset_name:
         args.dataset_name = args.train_name
+
     return BenchmarkConfig(**vars(args))
 
 
