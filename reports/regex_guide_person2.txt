@@ -1,0 +1,35 @@
+REGEX SYNTAX REFERENCE:
+  - \b word boundaries, (?:...) non-capturing groups, (a|b|c) alternation
+  - [A-Z] [a-z] \d \s character classes, +*?{n,m} quantifiers
+  - (?=...) lookahead, (?<=...) lookbehind — match context without consuming it
+  - (?i) case-insensitive flag
+
+  CAPTURE GROUPS ($1) vs FULL MATCH ($0):
+  - Use $0 in output_template when the entire regex match IS the value you want.
+  - Use $1 when you need surrounding context to disambiguate — put the value in a capture group.
+    With "text": "$1", $start/$end auto-adjust to the group position automatically.
+  - Use exactly ONE capture group for the entity: titles, name and suffixes together in $1.
+    Any other grouping inside it must be non-capturing (?:...).
+  - Post-nominal titles may follow the name with a comma ("Name, SUFFIX") or without
+    ("Name SUFFIX"), and there can be several in a row ("Name, SUFFIX1 SUFFIX2"). End the
+    suffix part with (?!\w), not \b, because some suffixes end with a dot.
+  - If several values share a pattern (same prefix, different ending), write the pattern once instead of listing each variant; allow optional whitespace (\s*) between the parts of multi-part
+  titles.
+
+  GOOD vs BAD PATTERNS (learn from these):
+
+    BAD:  "Alice|Bob|Tokyo" — memorizes training strings
+    GOOD: "(?:Herrn|Frau)\s+([A-ZÄÖÜÉ][a-zäöüßé]+(?:\s+[A-ZÄÖÜÉ][a-zäöüßé]+)*)" — context outside $1, name pattern inside
+
+    BAD:  "(?:Herrn|Frau)\s+(?:TITLE\s+)?([A-ZÄÖÜÉ][a-zäöüßé]+)" — title outside $1, only the name is captured
+    GOOD: "(?:Herrn|Frau)\s+((?:TITLE\s+)?[A-ZÄÖÜÉ][a-zäöüßé]+)" — title and name together in one group $1
+
+    BAD:  "Beschwerdesache\s+([A-ZÄÖÜÉ][a-zäöüßé]+)(?:,?\s+SUFFIX)?" — suffix outside $1
+    GOOD: "Beschwerdesache\s+([A-ZÄÖÜÉ][a-zäöüßé]+(?:,?\s+(?:SUFFIX1|SUFFIX2|...)(?!\w))*)" — suffix inside $1
+
+    BAD:  "(?:TITLE\s+)+([A-ZÄÖÜÉ][a-zäöüßé]+)" — titles outside $1
+    GOOD: "\b((?:TITLE\s+)+[A-ZÄÖÜÉ][a-zäöüßé]+(?:\s+[A-ZÄÖÜÉ][a-zäöüßé]+){1,2})"
+
+    BAD:  "[A-Z][a-z]+" — matches any capitalized word
+    BAD:  one giant regex for 5 cases
+    GOOD: 5 short rules, one case each
