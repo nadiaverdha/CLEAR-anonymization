@@ -19,6 +19,8 @@ RULE_FORMATS = {
 DEFAULT_TASK_DESCRIPTION = (
     "Recognize named entities in German legal text. Entities to look for: {classes}. "
     "German capitalizes all nouns, so rules must use strong context anchors. "
+    "The text contains German special characters (ä, ö, ü, Ä, Ö, Ü, ß, é, É, á, Á): every "
+    "character class that matches letters in a name must include them, e.g. [A-ZÄÖÜÉ][a-zäöüßé]+."
 )
 
 
@@ -57,6 +59,7 @@ class NERLearner(RuleChef):
         frequency_penalty: float | None = None,
         trim_span_edges: bool = False,
         task_description: str | None = None,
+        regex_guide: str = "",
     ):
         """
         RuleChef learner for German legal NER.
@@ -129,6 +132,7 @@ class NERLearner(RuleChef):
             # variant instead of sending one the server rejects (HTTP 400).
             context_window=context_window,
             trim_span_edges=trim_span_edges,
+            regex_guide=regex_guide,
         )
 
     def apply_rules(self, rules, input_data, task_type=None, text_field=None):
