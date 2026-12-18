@@ -1,0 +1,38 @@
+ REGEX SYNTAX REFERENCE:
+  - \b word boundaries, (?:...) non-capturing groups, (a|b|c) alternation
+  - [A-Z] [a-z] \d \s character classes, +*?{n,m} quantifiers
+  - (?=...) lookahead, (?<=...) lookbehind — match context without consuming it
+  - (?i) case-insensitive flag
+
+  CAPTURE GROUPS ($1) vs FULL MATCH ($0):
+  - Use $0 in output_template when the entire regex match IS the value you want.
+  - Use $1 when you need surrounding context to disambiguate — put the value in a capture group.
+    With "text": "$1", $start/$end auto-adjust to the group position automatically.
+
+  FULL ENTITY IN $1:
+  - Always capture the FULL entity in exactly ONE group $1. Only context words stay outside.
+  - Person: titles before the name, the full name, and post-nominal suffixes after it.
+  - Organisation: the full name including its legal form.
+  - Any other grouping inside $1 must be non-capturing (?:...).
+  - Suffixes and legal forms may follow with or without a comma; end them with (?!\w), not \b,
+    because some end with a dot (LLM., e.U.).
+  - Use [A-ZÄÖÜÉ][a-zäöüßé] for German names, not [A-Z][a-z].
+
+  GOOD vs BAD PATTERNS (learn from these):
+
+    BAD:  "Alice|Bob|Tokyo" — memorizes training strings, misses all unseen values
+
+    BAD:  "(?:Herrn|Frau)\s+(?:Dr|Mag|Prof)\.(?:in|a)?\s*([A-ZÄÖÜÉ][a-zäöüßé]+(?:\s+[A-ZÄÖÜÉ][a-zäöüßé]+){0,2})" — title outside $1
+    GOOD: "(?:Herrn|Frau)\s+((?:(?:Dr|Mag|Prof)\.(?:in|a)?\s*)*[A-ZÄÖÜÉ][a-zäöüßé]+(?:\s+[A-ZÄÖÜÉ][a-zäöüßé]+){0,2}(?:,?\s+(?:LLM|MSc|BA)(?!\w))*)" — title, name and suffix   all in $1
+    
+    BAD:  "(?:Firma|Fa\.|die|der)\s+((?:[A-ZÄÖÜ][\w&.-]*\s*){1,4}?)\s+(?:GmbH|AG|KG|OG)" — legal form outside $1
+    GOOD: "(?:Firma|Fa\.|die|der)\s+((?:[A-ZÄÖÜ][\w&.-]*\s+){1,4}(?:GmbH|AG|KG|OG|e\.U\.)(?:\s*&\s*Co\.?\s*KG)?)(?!\w)" — name and legal form in $1
+    
+    BAD:  "[A-Z][a-z]+" — matches any capitalized word (way too broad)
+    
+    BAD:  one giant regex that handles 5 different sub-patterns
+    GOOD: 5 separate rules, each handling one clear case with its own priority
+
+IMPORTANT:
+- Prefer structural patterns over memorized alternations; do not list every title, name or company seen in training.
+- When person and organisation share similar text, use surrounding context to disambiguate.
