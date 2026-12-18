@@ -1,4 +1,5 @@
 import json
+import shutil
 import tempfile
 from datetime import datetime
 from pathlib import Path
@@ -288,5 +289,9 @@ def setup_output_paths(args, selected_classes):
     with open(config_path, "w") as f:
         yaml.dump(config_dict, f, default_flow_style=False, allow_unicode=True)
     print(f"Config saved to {config_path}")
+    if args.regex_guide:
+        guide_path = output_dir / f"regex_guide{suffix}.txt"
+        shutil.copyfile(args.regex_guide, guide_path)
+        print(f"Regex guide saved to {guide_path}")
 
     return storage_dir, output_dir, out_name, logger
